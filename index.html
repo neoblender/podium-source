@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Podium Source — TransCelerate DDF / USDM Study Definitions &amp; Source Vault | Cadence Clinical</title>
+  <meta name="description" content="Podium Source by Cadence Clinical: Sponsor-facing Study Definitions Repository (SDR) & Controlled Source Vault digitizing Protocols and Investigator's Brochures into CDISC USDM v3.0." />
+  <meta name="theme-color" content="#0F1B2D" />
+  <link rel="icon" type="image/svg+xml" href="icons/cadence-icon-small-dark.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="busy-bar" class="busy-bar hidden" aria-hidden="true"><div class="busy-runner"></div></div>
+  <div id="busy-pill" class="busy-pill hidden"><span class="busy-spin"></span><span id="busy-label">Digitizing USDM...</span></div>
+  <div id="toast-box" class="toast-box" aria-live="polite"></div>
+
+  <!-- ====================================================================== -->
+  <!-- SPONSOR / ADMIN AUTH GATE                                              -->
+  <!-- ====================================================================== -->
+  <div id="auth-gate" class="auth-gate">
+    <div class="auth-shell">
+      <div class="auth-brand">
+        <a href="https://cadenceclinical.com" target="_blank" rel="noopener">
+          <img src="icons/cadence-logo-dark.svg" alt="Cadence Clinical" class="auth-logo" />
+        </a>
+        <div class="auth-kicker">PODIUM SOURCE &middot; USDM / DDF STUDY DEFINITIONS HUB</div>
+        <h1 class="auth-title">One Digitized Source of Truth for Every Study.</h1>
+        <p class="auth-sub">
+          Whether your protocol was authored in <strong>Podium Protocol</strong> or written in-house, <strong>Podium Source</strong> vaults your controlled <strong>Protocol</strong> and <strong>Investigator's Brochure (IB)</strong>, digitizes them into a <strong>TransCelerate DDF / CDISC USDM v3.0</strong> Study Repository, and feeds <strong>Podium Activate</strong>, EDC/eCRF builds, SAPs, ICFs, and study manuals automatically.
+        </p>
+        <div class="auth-pills">
+          <span class="auth-pill">📁 Protocol &amp; IB Vault</span>
+          <span class="auth-pill">🧬 CDISC USDM v3.0 Graph</span>
+          <span class="auth-pill">🔄 Amendment Impact Diff</span>
+          <span class="auth-pill">🔌 EDC, SAP, ICF &amp; SSU Feeds</span>
+        </div>
+      </div>
+      <div id="auth-card" class="auth-card"></div>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- MAIN SPONSOR-FACING SDR WORKSPACE                                      -->
+  <!-- ====================================================================== -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <img src="icons/cadence-logo-dark.svg" alt="Cadence Clinical" class="sidebar-logo" />
+        <div class="sidebar-kicker-row">
+          <span class="sidebar-kicker">PODIUM SOURCE</span>
+          <span id="mode-badge" class="mode-badge">USDM v3</span>
+        </div>
+      </div>
+
+      <div class="study-picker-box">
+        <div class="study-picker-head">
+          <span class="sidebar-sec-label">STUDY REPOSITORY (SDR)</span>
+          <button id="btn-new-sdr" class="btn-mini">+ New Study</button>
+        </div>
+        <select id="sdr-selector" class="sdr-select" aria-label="Select Study"></select>
+        <div id="sdr-meta" class="sdr-meta"></div>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-sec-label">DIGITAL DATA FLOW (DDF)</div>
+        <nav class="sidebar-nav">
+          <button class="nav-btn active" data-view="vault">
+            <span class="nav-ic">📁</span>
+            <span class="nav-txt">
+              <strong>Source Document Vault</strong>
+              <small>Protocol, Amendments &amp; IB</small>
+            </span>
+          </button>
+          <button class="nav-btn" data-view="usdm">
+            <span class="nav-ic">🧬</span>
+            <span class="nav-txt">
+              <strong>USDM Study Explorer</strong>
+              <small>Endpoints, SoA, BCs &amp; IB RSI</small>
+            </span>
+          </button>
+          <button class="nav-btn" data-view="diff">
+            <span class="nav-ic">🔄</span>
+            <span class="nav-txt">
+              <strong>Amendment &amp; IB Diff</strong>
+              <small>Downstream Ripple-Effects</small>
+            </span>
+          </button>
+          <button class="nav-btn" data-view="exports">
+            <span class="nav-ic">🔌</span>
+            <span class="nav-txt">
+              <strong>Downstream Connectors</strong>
+              <small>Activate, eCRF, SAP, USDM JSON</small>
+            </span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-sec-label">INTELLIGENCE &amp; SUPPORT</div>
+        <nav class="sidebar-nav">
+          <button class="nav-btn" data-view="copilot">
+            <span class="nav-ic">✨</span>
+            <span class="nav-txt"><strong>USDM &amp; IB AI Analyst</strong></span>
+          </button>
+          <button id="btn-support" class="nav-btn" type="button">
+            <span class="nav-ic">💬</span>
+            <span class="nav-txt"><strong>Ask Cadence Support</strong></span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="connected-links">
+          <a href="https://podium-protocol.netlify.app" target="_blank" rel="noopener" class="conn-chip">&larr; Podium Protocol</a>
+          <a href="https://sitepulse-ssu.netlify.app" target="_blank" rel="noopener" class="conn-chip">Podium Activate &rarr;</a>
+        </div>
+        <div class="user-row">
+          <div id="user-avatar" class="user-avatar">DN</div>
+          <div class="user-info">
+            <div id="user-name" class="user-name">User</div>
+            <div id="user-org" class="user-org">Sponsor</div>
+          </div>
+          <button id="btn-logout" class="btn-ghost">Sign Out</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-col">
+      <header id="sdr-topbar" class="sdr-topbar"></header>
+      <main id="view-root" class="view-root"></main>
+    </div>
+  </div>
+
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div id="modal-dialog" class="modal-dialog"></div>
+  </div>
+
+  <script src="js/sampleSdr.js"></script>
+  <script src="js/docExtractor.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
