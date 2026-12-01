@@ -6,6 +6,7 @@
   'use strict';
 
   const ACTIVATE_URL = 'https://sitepulse-ssu.netlify.app';
+  const COMPLIANCE_URL = 'https://podium-compliance.netlify.app';
 
   const SSU_GATES = [
     { key: 'centralImaging', category: 'Vendor / Imaging', name: 'BICR Imaging Manual Receipt & Site Scanner Phantom Qualification' },
@@ -869,6 +870,17 @@
       <div class="connector-grid">
         <div class="connector-card featured">
           <div>
+            <span class="badge badge-mint" style="margin-bottom:8px;">CADENCE SUITE NATIVE &middot; ICH E8(R1) / E6(R3)</span>
+            <h3 class="card-title">⚖️ Feed Protocol + IB to Podium Compliance</h3>
+            <p style="font-size:13px;color:var(--text-secondary);margin:6px 0 0;">
+              Sends your digitized <strong>CDISC USDM v3.0</strong> Estimands, Arms, and <strong>IB Reference Safety Information (RSI)</strong> directly into <strong>Podium Compliance</strong> to calibrate Critical-to-Quality (CtQ) factors, TransCelerate RACT, QTLs, KRIs, and Risk-Proportionate Plan Directives.
+            </p>
+          </div>
+          <button id="exp-push-compliance" class="btn btn-primary">⚖️ Launch &amp; Sync Podium Compliance &rarr;</button>
+        </div>
+
+        <div class="connector-card featured">
+          <div>
             <span class="badge badge-mint" style="margin-bottom:8px;">CADENCE SUITE NATIVE</span>
             <h3 class="card-title">🚀 Feed Study &amp; Gates to Podium Activate</h3>
             <p style="font-size:13px;color:var(--text-secondary);margin:6px 0 0;">
@@ -924,6 +936,7 @@
       </div>
     `;
 
+    root.querySelector('#exp-push-compliance')?.addEventListener('click', () => pushToPodiumCompliance(st));
     root.querySelector('#exp-push-activate')?.addEventListener('click', () => pushToPodiumActivate(st));
     root.querySelector('#exp-usdm-json')?.addEventListener('click', () => exportUsdmJson(st));
     root.querySelector('#exp-ecrf-csv')?.addEventListener('click', () => exportEcrfCsv(st));
@@ -1086,6 +1099,13 @@
     const encoded = toBase64UrlUtf8(packet);
     window.open(`${ACTIVATE_URL}/?blueprint=${encodeURIComponent(encoded)}`, '_blank', 'noopener');
     showToast('Launching Podium Activate pre-loaded from Podium Source SDR!');
+  }
+
+  function pushToPodiumCompliance(st) {
+    const usdmPacket = buildUsdmV3Payload(st);
+    const encoded = toBase64UrlUtf8(usdmPacket);
+    window.open(`${COMPLIANCE_URL}/?ingestUsdm=${encodeURIComponent(encoded)}`, '_blank', 'noopener');
+    showToast('Launching Podium Compliance pre-loaded with USDM v3.0 + IB RSI!');
   }
 
   // ==========================================================================
