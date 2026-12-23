@@ -203,6 +203,12 @@
       await window.PS_API.seedStudies(window.PS_SAMPLES.getSampleSdrStudies());
       list = await window.PS_API.loadStudies(user);
     }
+    // Auto-clean any legacy title polluted by the old pre-PDF.js extractor
+    for (const s of list) {
+      if (typeof s.title === 'string' && /^not extractable:/i.test(s.title.trim())) {
+        s.title = 'Drop Protocol PDF or Word (.docx) below to digitize CDISC USDM v3.0 definitions';
+      }
+    }
     state.studies = list;
     state.activeStudyId = list[0]?.id || null;
 
@@ -422,9 +428,20 @@
           ${state.stagedUpload ? `
             <div style="margin-top:14px;padding:14px 16px;background:var(--mint-100);border:1px solid var(--teal-600);border-radius:12px;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                <div>
+                <div style="flex:1;min-width:240px;">
                   <strong>Selected: ${esc(state.stagedUpload.fileName)}</strong>
-                  <span style="font-size:12px;color:var(--text-secondary);">(${Math.round(state.stagedUpload.fileSize / 1024)} KB &middot; ${state.stagedUpload.extractedChars.toLocaleString()} chars extracted)</span>
+                  <span style="font-size:12px;color:var(--text-secondary);">
+                    (${Math.round(state.stagedUpload.fileSize / 1024).toLocaleString()} KB${state.stagedUpload.pageCount ? ` &middot; ${state.stagedUpload.pageCount} PDF pages` : ''} &middot; ${
+                      state.stagedUpload.isImageOnlyScan
+                        ? `📸 Scanned PDF — ${(state.stagedUpload.pageImages || []).length} high-res pages prepared for Claude Opus 5.5 Vision`
+                        : `✓ ${state.stagedUpload.extractedChars.toLocaleString()} readable chars decoded`
+                    })
+                  </span>
+                  ${state.stagedUpload.previewSnippet ? `
+                    <div style="margin-top:6px;font-size:11.5px;color:#334155;background:rgba(255,255,255,0.72);padding:6px 10px;border-radius:8px;border:1px solid rgba(13,148,136,0.22);line-height:1.45;">
+                      <strong>Decoded Text Preview:</strong> ${esc(state.stagedUpload.previewSnippet)}&hellip;
+                    </div>
+                  ` : ''}
                 </div>
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                   <select id="staged-doc-cat" class="form-select" style="width:auto;padding:6px 10px;font-size:12.5px;">
@@ -482,7 +499,7 @@
       renderView();
     });
 
-    const dz = root.querySelector('#vault-dropzone');
+      const dz = root.querySelector('#vault-dropzone');
     const fi = root.querySelector('#vault-file-input');
     if (dz && fi) {
       dz.addEventListener('click', () => fi.click());
@@ -490,14 +507,22 @@
       dz.addEventListener('drop', async (e) => {
         e.preventDefault();
         if (e.dataTransfer.files?.[0]) {
-          state.stagedUpload = await window.PS_DOC.extractFileContent(e.dataTransfer.files[0]);
-          renderVaultView(root, st);
+          try {
+            state.stagedUpload = await window.PS_DOC.extractFileContent(e.dataTransfer.files[0]);
+            renderVaultView(root, st);
+          } catch (err) {
+            showToast(err.message || 'Could not read document.', 'error');
+          }
         }
       });
       fi.addEventListener('change', async () => {
         if (fi.files?.[0]) {
-          state.stagedUpload = await window.PS_DOC.extractFileContent(fi.files[0]);
-          renderVaultView(root, st);
+          try {
+            state.stagedUpload = await window.PS_DOC.extractFileContent(fi.files[0]);
+            renderVaultView(root, st);
+          } catch (err) {
+            showToast(err.message || 'Could not read document.', 'error');
+          }
         }
       });
     }
@@ -508,8 +533,26 @@
       const up = state.stagedUpload;
       if (!up) return;
 
+      // Run Claude Opus 5.5 USDM Digitizer when on Netlify!
+      const aiRes = await window.PS_API.runAiSourceMode('digitize_usdm', {
+        studyCode: st.code,
+        documentCategory: cat,
+        versionLabel: ver,
+        extractedText: up.excerpt,
+        isImageOnlyScan: Boolean(up.isImageOnlyScan),
+        pageImages: Array.isArray(up.pageImages) ? up.pageImages : []
+      });
+
+      if (aiRes.aiPowered && aiRes.result && aiRes.result.unreadableReason && !aiRes.result.title) {
+        showToast(`Could not extract clinical definitions: ${aiRes.result.unreadableReason}`, 'error');
+        return;
+      }
+
       st.sourceDocuments = st.sourceDocuments || [];
       st.sourceDocuments.forEach((d) => { if (d.docCategory === cat || (cat.includes('Amendment') && d.docCategory === 'Protocol')) d.active = false; });
+      const extractSummary = up.isImageOnlyScan
+        ? `Decoded via PDF.js + Claude Opus 5.5 Vision (${up.pageCount || 1} pages scanned).`
+        : `Decoded via PDF.js (${up.pageCount ? up.pageCount + ' pages · ' : ''}${up.extractedChars.toLocaleString()} readable chars extracted).`;
       st.sourceDocuments.unshift({
         id: 'sdoc-' + Date.now().toString(36),
         docCategory: cat,
@@ -518,34 +561,51 @@
         sourceOrigin: 'Direct Sponsor Upload',
         uploadedAt: new Date().toISOString().slice(0, 10),
         active: true,
-        notes: `Uploaded directly into Podium Source (${up.extractedChars.toLocaleString()} chars extracted).`
+        notes: extractSummary
       });
 
       if (cat.includes('IB')) st.activeIbVersion = ver;
       else st.activeProtocolVersion = ver;
 
-      // Run Claude Opus 5.5 USDM Digitizer when on Netlify!
-      const aiRes = await window.PS_API.runAiSourceMode('digitize_usdm', {
-        studyCode: st.code,
-        documentCategory: cat,
-        versionLabel: ver,
-        extractedText: up.excerpt
-      });
-
       if (aiRes.aiPowered && aiRes.result) {
         const r = aiRes.result;
-        if (r.title) st.title = r.title;
+        if (r.studyName && (!st.studyName || st.studyName === st.code)) st.studyName = r.studyName;
+        if (r.title && !/^not extractable/i.test(String(r.title))) st.title = r.title;
+        if (r.sponsor) st.sponsor = r.sponsor;
         if (r.phase) st.phase = r.phase;
+        if (r.therapeuticArea) st.therapeuticArea = r.therapeuticArea;
         if (r.indication) st.indication = r.indication;
+        if (r.interventionalModel) st.interventionalModel = r.interventionalModel;
+        if (r.blinding) st.blinding = r.blinding;
+        if (r.randomizationRatio) st.randomizationRatio = r.randomizationRatio;
+        if (Array.isArray(r.stratificationFactors) && r.stratificationFactors.length) st.stratificationFactors = r.stratificationFactors;
         if (r.sampleSizeN) st.sampleSizeN = Number(r.sampleSizeN) || st.sampleSizeN;
+        if (r.targetSites) st.targetSites = Number(r.targetSites) || st.targetSites;
+        if (Array.isArray(r.plannedCountries) && r.plannedCountries.length) st.plannedCountries = r.plannedCountries;
         if (Array.isArray(r.objectivesAndEstimands) && r.objectivesAndEstimands.length) st.objectivesAndEstimands = r.objectivesAndEstimands;
         if (Array.isArray(r.arms) && r.arms.length) st.arms = r.arms;
+        if (Array.isArray(r.epochs) && r.epochs.length) st.epochs = r.epochs;
+        if (r.eligibility && (Array.isArray(r.eligibility.inclusion) || Array.isArray(r.eligibility.exclusion))) {
+          st.eligibility = {
+            inclusion: Array.isArray(r.eligibility.inclusion) ? r.eligibility.inclusion : ((st.eligibility && st.eligibility.inclusion) || []),
+            exclusion: Array.isArray(r.eligibility.exclusion) ? r.eligibility.exclusion : ((st.eligibility && st.eligibility.exclusion) || []),
+          };
+        }
+        if (r.soa && Array.isArray(r.soa.visits) && r.soa.visits.length && Array.isArray(r.soa.rows) && r.soa.rows.length) {
+          st.soa = r.soa;
+        }
         if (Array.isArray(r.biomedicalConcepts) && r.biomedicalConcepts.length) st.biomedicalConcepts = r.biomedicalConcepts;
-        if (r.ibIntelligence && cat.includes('IB')) st.ibIntelligence = r.ibIntelligence;
+        if (r.ibIntelligence && (cat.includes('IB') || !st.ibIntelligence || !st.ibIntelligence.mechanismAndPkSummary)) {
+          st.ibIntelligence = r.ibIntelligence;
+        }
+        st.usdmStatus = cat.includes('IB') ? 'USDM v3.0 + IB RSI Digitized' : 'USDM v3.0 Protocol Digitized';
+      } else {
+        st.usdmStatus = 'Source Filed in Vault';
       }
 
       state.stagedUpload = null;
       await window.PS_API.saveStudy(st);
+      renderSelector();
       renderTopbar();
       showToast(aiRes.aiPowered ? `Filed ${ver} & digitized into CDISC USDM v3.0!` : `Filed ${ver} into Controlled Source Vault!`);
       renderVaultView(root, st);
@@ -819,20 +879,41 @@
     root.querySelector('#btn-run-diff-modal')?.addEventListener('click', () => {
       openModal(`
         <h3 style="margin:0 0 8px;">⚡ Analyze Protocol Amendment or IB Revision</h3>
-        <p style="font-size:13px;color:var(--text-secondary);margin:0 0 12px;">Paste Summary of Changes (or upload revised Word/text) to compute downstream ripple-effects across EDC, ICF, SAP, and SSU:</p>
+        <p style="font-size:13px;color:var(--text-secondary);margin:0 0 12px;">Upload a revised Protocol / IB (<code>.pdf</code>, <code>.docx</code>, <code>.txt</code>) or paste the Summary of Changes below:</p>
         <div class="form-group" style="margin-bottom:10px;">
           <label class="form-label">Version Comparison Label</label>
           <input id="df-lbl" class="form-input" value="${esc(st.activeProtocolVersion)} vs. Amendment" />
         </div>
+        <div class="form-group" style="margin-bottom:10px;">
+          <label class="form-label">Upload Amendment or Revised IB (.pdf / .docx) — Optional</label>
+          <input type="file" id="df-file" accept=".pdf,.docx,.txt,.md" class="form-input" />
+        </div>
         <div class="form-group">
           <label class="form-label">Amendment / IB Summary of Changes Text</label>
-          <textarea id="df-txt" class="form-textarea" placeholder="Paste summary of changes or new IB safety findings..."></textarea>
+          <textarea id="df-txt" class="form-textarea" placeholder="Paste summary of changes or upload a PDF/Word file above..."></textarea>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
           <button class="btn btn-secondary" id="df-cancel">Cancel</button>
           <button class="btn btn-primary" id="df-run">Run Claude Opus 5.5 Impact Analysis &rarr;</button>
         </div>
       `);
+      let diffImages = [];
+      document.getElementById('df-file')?.addEventListener('change', async (ev) => {
+        const f = ev.target.files && ev.target.files[0];
+        if (!f) return;
+        try {
+          const ex = await window.PS_DOC.extractFileContent(f);
+          diffImages = ex.pageImages || [];
+          const ta = document.getElementById('df-txt');
+          if (ta) {
+            ta.value = ex.isImageOnlyScan
+              ? `[Scanned PDF: ${ex.fileName} (${ex.pageCount || 1} pages rendered for Claude Opus 5.5 Vision)]`
+              : ex.excerpt.slice(0, 35000);
+          }
+        } catch (err) {
+          showToast(err.message || 'Could not extract file.', 'error');
+        }
+      });
       document.getElementById('df-cancel')?.addEventListener('click', closeModal);
       document.getElementById('df-run')?.addEventListener('click', async () => {
         const lbl = document.getElementById('df-lbl').value.trim();
@@ -841,7 +922,8 @@
         const res = await window.PS_API.runAiSourceMode('amendment_diff', {
           currentUsdm: st,
           comparisonLabel: lbl,
-          newChangesText: txt
+          newChangesText: txt,
+          pageImages: diffImages
         });
         if (res.aiPowered && res.result) {
           st.amendmentDiff = { comparedVersions: lbl, ...res.result };

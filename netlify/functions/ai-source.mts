@@ -2,6 +2,12 @@ import type { Config, Context } from "@netlify/functions";
 import Anthropic from "@anthropic-ai/sdk";
 import { ensureSourceTables, getCurrentUser, jsonResponse } from "./_lib/auth.mts";
 
+interface PageImageInput {
+  pageNumber?: number;
+  mediaType?: "image/jpeg" | "image/png" | "image/webp";
+  base64: string;
+}
+
 function extractJson(rawText: string): Record<string, unknown> {
   const trimmed = rawText.trim();
   const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
@@ -72,45 +78,65 @@ export default async (req: Request, _context: Context) => {
     let systemPrompt = "";
 
     if (mode === "digitize_usdm") {
-      statusLabel = "Claude Opus 5.5 is extracting TransCelerate DDF / CDISC USDM Study Definitions & IB Reference Safety Info...";
+      statusLabel = "Claude Opus 5.5 is extracting TransCelerate DDF / CDISC USDM v3.0 Study Definitions, SoA & Eligibility...";
       systemPrompt = [
         "You are an elite Clinical Data Standards & Medical Informatics Architect (Claude Opus 5.5) implementing the TransCelerate Digital Data Flow (DDF) / CDISC Unified Study Definitions Model (USDM v3.0).",
-        "Digitize the uploaded Protocol and/or Investigator's Brochure (IB) text into a structured USDM Study Definitions object.",
+        "Digitize the uploaded Protocol and/or Investigator's Brochure (IB) text (or rendered page images if a scanned PDF was supplied) into a comprehensive structured USDM v3.0 Study Definitions object.",
+        "IMPORTANT: Never place error messages inside 'title'. If the document truly contains zero readable clinical content and no readable page images, set 'unreadableReason' to a brief explanation and leave 'title' empty.",
         "Return ONLY valid JSON matching this exact structure:",
         JSON.stringify({
-          title: "Full official study title",
-          phase: "Phase I|Phase II|Phase III|Phase IV",
-          indication: "Target indication",
-          interventionalModel: "Parallel|Crossover|Sequential|Single Group",
-          blinding: "Open-Label|Double-Blind|Single-Blind",
+          unreadableReason: "",
+          studyName: "Short trial acronym if present (e.g. RELAX-AHF), or empty string",
+          title: "Full official study protocol title",
+          sponsor: "Sponsor organization name",
+          phase: "Phase I|Phase II|Phase IIb|Phase III|Phase IV",
+          therapeuticArea: "e.g. Cardiology, Oncology, Immunology",
+          indication: "Target clinical indication",
+          interventionalModel: "Parallel Assignment|Crossover|Sequential|Single Group",
+          blinding: "Double-Blind|Open-Label|Single-Blind",
           randomizationRatio: "e.g. 1:1",
+          stratificationFactors: ["Factor 1", "Factor 2"],
           sampleSizeN: 300,
           targetSites: 50,
+          plannedCountries: ["United States", "Germany"],
           objectivesAndEstimands: [
             {
               level: "Primary|Secondary",
               objective: "To evaluate...",
-              endpoint: "Specific measure and timepoint",
+              endpoint: "Specific clinical measure and timepoint",
               estimandPopulation: "ITT / FAS population...",
               intercurrentEventStrategy: "Treatment policy / Composite / Hypothetical...",
-              summaryMeasure: "Hazard Ratio / Difference in proportions..."
+              summaryMeasure: "Hazard Ratio / Difference in proportions / Mean change..."
             }
           ],
           arms: [
-            { name: "Experimental Arm", type: "Experimental", regimen: "Dose, route, frequency" }
+            { name: "Experimental Arm", type: "Experimental|Placebo Comparator|Active Comparator", regimen: "Dose, route, infusion/schedule" }
           ],
-          epochs: ["Screening (Up to 28d)", "Treatment", "Safety Follow-Up"],
+          epochs: ["Screening", "Randomized Treatment", "Follow-Up"],
+          eligibility: {
+            inclusion: ["Key inclusion criterion 1", "Key inclusion criterion 2"],
+            exclusion: ["Key exclusion criterion 1", "Key exclusion criterion 2"]
+          },
+          soa: {
+            visits: [
+              { id: "v1", label: "Screening", window: "Day -1 / Baseline" },
+              { id: "v2", label: "Day 1", window: "0-24h" }
+            ],
+            rows: [
+              { proc: "Informed Consent & Eligibility", sdtmDomain: "DM/DS", formOid: "FRM_IC", cells: ["X", ""] }
+            ]
+          },
           biomedicalConcepts: [
-            { code: "C105585", domain: "TU/RS", name: "Tumor Response (RECIST v1.1)", specimenOrModality: "CT/MRI" }
+            { code: "C50448", domain: "VS/CV", name: "Clinical Assessment / Biomarker", specimenOrModality: "Assay or Modality" }
           ],
           ibIntelligence: {
-            ibVersion: "Edition X",
-            mechanismAndPkSummary: "Concise MoA, half-life, metabolism/CYP DDI profile",
-            ipStorageAndPreparation: "Storage temperature, stability, pharmacy handling",
-            prohibitedConMedsFromDdi: ["Strong CYP3A4 inhibitors..."],
-            icfCoreRiskSummary: "Patient-facing risk language for Master ICF",
+            ibVersion: "Edition / Protocol Safety Summary",
+            mechanismAndPkSummary: "Concise MoA, half-life, metabolism/DDI profile",
+            ipStorageAndPreparation: "Storage temperature, stability, pharmacy preparation",
+            prohibitedConMedsFromDdi: ["Prohibited concomitant medication 1"],
+            icfCoreRiskSummary: "Patient-facing risk summary for Master ICF",
             rsiExpectedSars: [
-              { soc: "Respiratory disorders", preferredTerm: "Pneumonitis / ILD", expectedRate: "4.8%", managementRule: "Hold Grade 1; permanently discontinue Grade >=2" }
+              { soc: "Cardiac or Vascular disorders", preferredTerm: "Hypotension", expectedRate: "Reported % or Known Risk", managementRule: "Dose adjustment or stopping rule per protocol" }
             ]
           }
         }),
@@ -127,6 +153,32 @@ export default async (req: Request, _context: Context) => {
       return jsonResponse({ error: "Invalid mode" }, 400);
     }
 
+    const rawImages = Array.isArray(payload.pageImages) ? (payload.pageImages as PageImageInput[]) : [];
+    const restPayload = { ...payload };
+    delete restPayload.pageImages;
+
+    const userContentBlocks: Array<Record<string, unknown>> = [];
+    for (const img of rawImages.slice(0, 8)) {
+      if (img && typeof img.base64 === "string" && img.base64.length > 100) {
+        userContentBlocks.push({
+          type: "text",
+          text: `[Scanned Protocol/IB Page ${Number(img.pageNumber || 1)}]`,
+        });
+        userContentBlocks.push({
+          type: "image",
+          source: {
+            type: "base64",
+            media_type: img.mediaType || "image/jpeg",
+            data: img.base64,
+          },
+        });
+      }
+    }
+    userContentBlocks.push({
+      type: "text",
+      text: JSON.stringify(restPayload).slice(0, 85000),
+    });
+
     const readable = new ReadableStream({
       async start(controller) {
         const send = (o: Record<string, unknown>) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(o)}\n\n`));
@@ -140,9 +192,14 @@ export default async (req: Request, _context: Context) => {
         try {
           const stream = anthropic.messages.stream({
             model: "claude-opus-5-5",
-            max_tokens: 3600,
+            max_tokens: 4096,
             system: systemPrompt,
-            messages: [{ role: "user", content: JSON.stringify(payload).slice(0, 90000) }],
+            messages: [
+              {
+                role: "user",
+                content: userContentBlocks as unknown as Anthropic.MessageCreateParams["messages"][number]["content"],
+              },
+            ],
           });
           let full = "";
           for await (const ev of stream) {
