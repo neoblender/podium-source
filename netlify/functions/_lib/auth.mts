@@ -100,10 +100,15 @@ export function parseAllowedIds(role: string, raw: unknown): string[] | null {
   return null;
 }
 
-export function canAccessSdrStudy(user: SourceUser, studyId: string, studySponsor: string): boolean {
+export function canAccessSdrStudy(user: SourceUser, studyId: string, studySponsor: string, studyCode = ""): boolean {
   if (user.role === "admin") return true;
-  if (Array.isArray(user.allowedStudyIds)) {
-    return user.allowedStudyIds.includes(studyId);
+  if (Array.isArray(user.allowedStudyIds) && user.allowedStudyIds.length > 0) {
+    const up = user.allowedStudyIds.map((s) => String(s || "").trim().toUpperCase());
+    const idUp = String(studyId || "").trim().toUpperCase();
+    const codeUp = String(studyCode || "").trim().toUpperCase();
+    if (up.includes(idUp) || (codeUp && up.includes(codeUp))) return true;
+    if (idUp.startsWith("SDR-") && up.includes(idUp.slice(4))) return true;
+    return false;
   }
   if (user.organization && studySponsor && user.organization.toLowerCase() !== "cadence clinical") {
     return user.organization.toLowerCase() === studySponsor.toLowerCase();

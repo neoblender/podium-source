@@ -316,6 +316,155 @@ window.PS_SAMPLES = (function () {
             { targetSystem: 'Master ICF & IRB Re-Consent', severity: 'low', actionRequired: 'Update visit duration table in ICF (+1 stool kit at Week 6; no new invasive procedures).' }
           ]
         }
+      },
+      {
+        id: 'sdr-crd-405',
+        code: 'CRD-405',
+        studyName: 'VALOR-HF',
+        title: 'VALOR-HF: Phase III Randomized, Double-Blind, Placebo-Controlled Outcomes Study of Selective Cardiac Myosin Modulator VGC-405 in Chronic Heart Failure (HFrEF)',
+        sponsor: 'Vanguard Cardiometabolics, Inc.',
+        cro: 'Catalyst Cardiovascular CRO',
+        phase: 'Phase III',
+        therapeuticArea: 'Cardiovascular / Heart Failure',
+        indication: 'Symptomatic Chronic Heart Failure with Reduced Ejection Fraction (HFrEF, LVEF <=40%)',
+        interventionalModel: 'Parallel Event-Driven Outcomes Assignment',
+        blinding: 'Double-Blind (Participant, Investigator, Sponsor & Independent CEC)',
+        randomizationRatio: '1:1 Stratified',
+        stratificationFactors: [
+          'Baseline LVEF stratum (<=30% vs. >30% to <=40% by Echo Core Lab)',
+          'Background SGLT2 inhibitor + ARNI therapy at randomization (Yes vs. No)',
+          'Geographic Region (North America vs. UK/Western Europe)'
+        ],
+        sampleSizeN: 680,
+        targetSites: 42,
+        plannedCountries: ['United States', 'Canada', 'United Kingdom', 'Netherlands'],
+        targetLpiDate: '2028-04-30',
+        originMode: 'Published from Podium Protocol + Uploaded IB',
+        activeProtocolVersion: 'Protocol v2.0 (Approved Final)',
+        activeIbVersion: 'IB Edition 3.0',
+        usdmStatus: 'Verified USDM v3.0 Baseline',
+        sourceDocuments: [
+          {
+            id: 'sdoc-crd-1',
+            docCategory: 'Protocol',
+            versionLabel: 'Protocol v2.0 (Final Locked)',
+            fileName: 'CRD-405_VALOR-HF_Protocol_v2.0_Approved.docx',
+            sourceOrigin: 'Podium Protocol Auto-File',
+            uploadedAt: '2026-10-25',
+            active: true,
+            notes: 'Event-driven Phase III HFrEF CV Death + Worsening HF outcomes design — 100% USDM v3.0 & SoA verified.'
+          },
+          {
+            id: 'sdoc-crd-2',
+            docCategory: "Investigator's Brochure (IB)",
+            versionLabel: 'IB Edition 3.0 (Current RSI)',
+            fileName: 'VGC-405_Investigators_Brochure_Ed3.0.pdf',
+            sourceOrigin: 'Sponsor Regulatory Upload',
+            uploadedAt: '2026-10-26',
+            active: true,
+            notes: 'Includes Phase IIa/IIb N=312 echocardiographic PK/PD modeling, Reference Safety Information (Section 7.2), and Echo-guided LVEF <30% dose down-titration rules.'
+          }
+        ],
+        objectivesAndEstimands: [
+          {
+            id: 'oe-crd-1',
+            level: 'Primary',
+            objective: 'To demonstrate superiority of VGC-405 + GDMT vs. placebo + GDMT in reducing time to Cardiovascular Death or Worsening Heart Failure Event.',
+            endpoint: 'Time to first CEC-adjudicated Cardiovascular Death, Heart Failure Hospitalization (HFH), or Urgent IV Diuretic HF Visit',
+            estimandPopulation: 'Intent-to-Treat (ITT) randomized HFrEF cohort (N=680; 210 primary adjudicated events)',
+            intercurrentEventStrategy: 'Treatment policy strategy regardless of study drug discontinuation or background GDMT adjustment; non-CV death treated as competing risk in sensitivity analysis',
+            summaryMeasure: 'Stratified Hazard Ratio (HR) via Cox proportional hazards model (2-sided alpha = 0.05)'
+          },
+          {
+            id: 'oe-crd-2',
+            level: 'Secondary',
+            objective: 'To evaluate patient-reported HF symptom & physical limitation improvement and myocardial remodeling.',
+            endpoint: 'Change from baseline to Week 24 in KCCQ Total Symptom Score (KCCQ-TSS) and Core Lab Left Ventricular End-Systolic Volume Index (LVESVi)',
+            estimandPopulation: 'Full Analysis Set (FAS)',
+            intercurrentEventStrategy: 'Composite strategy assigning worst-rank score for intercurrent CV death prior to Week 24',
+            summaryMeasure: 'Win-ratio / ANCOVA difference in least-squares means under hierarchical gatekeeping'
+          }
+        ],
+        arms: [
+          { name: 'Arm A: VGC-405 + Standard GDMT', type: 'Experimental', regimen: 'VGC-405 Oral Tablet starting at 25 mg BID, Echo- and PK-guided titration to 50 mg BID at Week 6 on top of stable GDMT' },
+          { name: 'Arm B: Matching Placebo + Standard GDMT', type: 'Placebo Comparator', regimen: 'Matching Oral Placebo Tablet BID with sham IRT Echo/PK titration on top of stable GDMT' }
+        ],
+        epochs: ['Screening (Day -21 to -1)', '6-Week Echo/PK Guided Titration', 'Event-Driven Double-Blind Maintenance', 'End of Treatment', '30-Day Vital Status & Safety Follow-Up'],
+        soa: {
+          visits: [
+            { id: 'c1', label: 'Screening', window: 'D-21 to -1' },
+            { id: 'c2', label: 'Day 1 (Rand)', window: 'Day 1' },
+            { id: 'c3', label: 'Week 2 PK/Echo', window: 'D14 +/-2d' },
+            { id: 'c4', label: 'Week 6 Titration', window: 'D42 +/-3d' },
+            { id: 'c5', label: 'Week 12', window: 'D84 +/-5d' },
+            { id: 'c6', label: 'Week 24 & Q12W', window: 'Q84d +/-7d' },
+            { id: 'c7', label: 'EOT / +30d', window: '+30d' }
+          ],
+          rows: [
+            { proc: 'Informed Consent, NYHA Class & GDMT Review', sdtmDomain: 'DM / CE / CM', formOid: 'FRM_HF_BASE', cells: ['X', 'X', 'X', 'X', 'X', 'X', 'X'] },
+            { proc: '2D/3D Transthoracic Echocardiogram (Core Lab)', sdtmDomain: 'CV / FA', formOid: 'FRM_ECHO_CORE', cells: ['X', '', 'X', 'X', '', 'X', 'X'] },
+            { proc: 'Central NT-proBNP & High-Sensitivity Troponin T', sdtmDomain: 'LB', formOid: 'FRM_LB_CARDIO', cells: ['X', 'X', 'X', 'X', 'X', 'X', 'X'] },
+            { proc: 'Trough VGC-405 Plasma PK (Blinded IRT Titration)', sdtmDomain: 'PC', formOid: 'FRM_PC_TROUGH', cells: ['', '', 'X', 'X', 'X', '', ''] },
+            { proc: '12-Lead Digital ECG & Orthostatic BP', sdtmDomain: 'EG / VS', formOid: 'FRM_EG_VS', cells: ['X', 'X', 'X', 'X', 'X', 'X', 'X'] },
+            { proc: 'KCCQ-23 & EQ-5D-5L Patient ePRO', sdtmDomain: 'QS', formOid: 'FRM_QS_KCCQ', cells: ['X', 'X', '', 'X', 'X', 'X', 'X'] },
+            { proc: 'CEC Endpoint Dossier Packet (CV Death / HFH)', sdtmDomain: 'CE / DS', formOid: 'FRM_CEC_EVT', cells: ['', 'Cont', 'Cont', 'Cont', 'Cont', 'Cont', 'Cont'] }
+          ]
+        },
+        biomedicalConcepts: [
+          { code: 'C99524', domain: 'CV', name: 'Left Ventricular Ejection Fraction (Simpson Biplane LVEF)', specimenOrModality: '2D/3D Transthoracic Echo (Core Lab)' },
+          { code: 'C82012', domain: 'LB', name: 'N-Terminal Pro-B-Type Natriuretic Peptide (NT-proBNP)', specimenOrModality: 'Central Serum / K2EDTA Plasma' },
+          { code: 'C111329', domain: 'LB', name: 'High-Sensitivity Cardiac Troponin T (hs-cTnT)', specimenOrModality: 'Central Serum (Myocardial Strain Safety)' },
+          { code: 'C121540', domain: 'QS', name: 'Kansas City Cardiomyopathy Questionnaire (KCCQ-TSS)', specimenOrModality: 'Validated Patient ePRO Tablet / BYOD' }
+        ],
+        eligibility: {
+          inclusion: [
+            'Age >= 18 years with chronic NYHA Class II–IV Heart Failure for >=3 months and LVEF <=40% confirmed by Central Echo Core Lab.',
+            'Elevated NT-proBNP >=600 pg/mL (>=400 pg/mL if HF hospitalization within 12 months; >=1200 pg/mL if atrial fibrillation/flutter).',
+            'Stable guideline-directed medical therapy (beta-blocker, ARNI/ACEi/ARB, MRA, and SGLT2i unless contraindicated) for >=4 weeks.'
+          ],
+          exclusion: [
+            'Acute decompensated heart failure requiring IV inotropes/vasopressors or mechanical circulatory support within 14 days.',
+            'ACS, stroke, PCI, CABG, or CRT implantation within 90 days prior to Screening.',
+            'eGFR < 25 mL/min/1.73m2, symptomatic hypotension (SBP < 90 mmHg), or severe uncorrected primary valvular disease.'
+          ]
+        },
+        ibIntelligence: {
+          ibVersion: 'IB Edition 3.0 (VGC-405 Pooled Phase I/II N = 312)',
+          mechanismAndPkSummary: 'Selective small-molecule allosteric cardiac myosin modulator prolonging systolic actin-myosin cross-bridge duty ratio without increasing intracellular calcium transients. Half-life ~19 hours; metabolized via CYP2C19 and CYP3A4.',
+          ipStorageAndPreparation: 'Blinded film-coated tablets (25 mg, 50 mg, matching placebo) in wallet blister packs stored at 15°C–25°C; IRT assigns titration wallet automatically using blinded Week 2/Week 6 trough PK + Core Lab LVEF.',
+          prohibitedConMedsFromDdi: [
+            'Strong dual CYP2C19 / CYP3A4 inhibitors (fluconazole >200 mg/d, fluvoxamine) — increases VGC-405 Cmax ~1.9x',
+            'Strong CYP3A4/2C19 inducers (rifampin, phenytoin, St. John\'s Wort)',
+            'Concurrent investigational or commercial cardiac myosin activators/inhibitors (omecamtiv mecarbil, mavacamten)'
+          ],
+          icfCoreRiskSummary: 'Key Master ICF risks: Dizziness (7.4%), mild transient asymptomatic hs-Troponin T increase (3.2%, without ischemic ECG changes), atrial fibrillation (2.9%), and excessive systolic prolongation / transient LVEF dip if plasma trough >1000 ng/mL (monitored via Week 2 & Week 6 blood + Echo checks).',
+          rsiExpectedSars: [
+            { soc: 'Cardiac disorders', preferredTerm: 'Transient Asymptomatic hs-Troponin Elevation (>2x baseline)', expectedRate: '3.2%', managementRule: 'Repeat 12-lead ECG + hs-cTnT within 48h; hold or step down to 12.5 mg BID via IRT if ischemic symptoms or trough PK >800 ng/mL' },
+            { soc: 'Cardiac disorders', preferredTerm: 'Atrial fibrillation / flutter new-onset', expectedRate: '2.9%', managementRule: 'Continue blinded study drug after rate/rhythm stabilization and anticoagulation assessment' },
+            { soc: 'Vascular disorders', preferredTerm: 'Symptomatic hypotension', expectedRate: '4.1%', managementRule: 'Assess diuretic volume status first; temporary study drug interruption permitted for SBP <85 mmHg' }
+          ]
+        },
+        operationalRequirements: {
+          centralImaging: true,
+          coldChainMinus80: false,
+          unblindedPharmacist: false,
+          specialtyBiopsyLab: false,
+          ecoaProDevices: true,
+          companionDiagnostic: false
+        },
+        amendmentDiff: {
+          comparedVersions: 'Protocol v1.0 + IB Ed. 2.0  vs.  Protocol v2.0 + IB Ed. 3.0',
+          summary: 'Protocol v2.0 added AF-adjusted NT-proBNP threshold (>=1200 pg/mL in atrial fibrillation) and integrated automated blinded Week 2/Week 6 PK + Echo IRT titration.',
+          structuredDiffs: [
+            { domain: 'Eligibility', changeType: 'Modified', before: 'Single NT-proBNP >=600 pg/mL cutoff for all rhythms', after: 'Stratified NT-proBNP cutoff: >=600 pg/mL sinus rhythm (>=400 if recent HFH) vs >=1200 pg/mL in AF/flutter' },
+            { domain: 'Dosing & IRT Titration', changeType: 'Added', before: 'Investigator clinical titration at Week 6', after: 'Blinded IRT algorithmic titration integrating Week 2 trough PK (<750 ng/mL) + Echo Core Lab confirmation' }
+          ],
+          downstreamImpacts: [
+            { targetSystem: 'EDC / eCRF Build', severity: 'high', actionRequired: 'Add baseline ECG rhythm conditional branch on FRM_HF_BASE NT-proBNP eligibility edit check.' },
+            { targetSystem: 'IRT & Central PK Lab', severity: 'high', actionRequired: 'Enable automated HL7 trough PK feed from bioanalytical lab into IRT titration engine prior to Week 6 visit.' },
+            { targetSystem: 'Podium Activate SSU Gates', severity: 'medium', actionRequired: 'Require Echo Core Lab phantom scan & sonographer certification before Site Greenlight.' }
+          ]
+        }
       }
     ];
   }

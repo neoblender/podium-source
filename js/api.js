@@ -147,14 +147,39 @@ window.PS_API = (function () {
   }
 
   async function loadStudies(user) {
+    const samples = window.PS_SAMPLES ? window.PS_SAMPLES.getSampleSdrStudies() : [];
     if (mode === 'netlify') {
       const res = await apiFetch('/api/studies', { busyLabel: 'Loading Study Definitions Repository...' });
-      return res.studies || [];
+      const current = Array.isArray(res.studies) ? res.studies : [];
+      if (current.length === 0 && samples.length > 0) {
+        try {
+          await apiFetch('/api/studies?insertOnly=1', { method: 'POST', body: JSON.stringify({ studies: samples }), silent: true });
+          const after = await apiFetch('/api/studies', { silent: true });
+          if (Array.isArray(after.studies) && after.studies.length > 0) return after.studies;
+        } catch (e) {}
+      } else {
+        const crdSample = samples.find((s) => s.code === 'CRD-405');
+        if (crdSample && !current.some((s) => String(s.code || '').toUpperCase() === 'CRD-405')) {
+          try {
+            await apiFetch('/api/studies?insertOnly=1', { method: 'POST', body: JSON.stringify({ studies: [crdSample] }), silent: true });
+            const refreshed = await apiFetch('/api/studies', { silent: true });
+            if (Array.isArray(refreshed.studies)) return refreshed.studies;
+          } catch (e) {}
+        }
+      }
+      return current;
     }
-    const all = readLS(LS_STUDIES, () => window.PS_SAMPLES ? window.PS_SAMPLES.getSampleSdrStudies() : []);
+    const all = readLS(LS_STUDIES, () => samples);
+    if (!all.some((s) => s.code === 'CRD-405')) {
+      const crd = samples.find((s) => s.code === 'CRD-405');
+      if (crd) { all.push(crd); writeLS(LS_STUDIES, all); }
+    }
     if (!user || user.role === 'admin') return all;
     return all.filter((s) => {
-      if (Array.isArray(user.allowedStudyIds)) return user.allowedStudyIds.includes(s.id);
+      if (Array.isArray(user.allowedStudyIds) && user.allowedStudyIds.length > 0) {
+        const up = user.allowedStudyIds.map((x) => String(x).toUpperCase());
+        return up.includes(String(s.id).toUpperCase()) || up.includes(String(s.code).toUpperCase());
+      }
       return !user.organization || s.sponsor.toLowerCase() === user.organization.toLowerCase();
     });
   }
