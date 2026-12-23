@@ -1356,7 +1356,10 @@
 
     if (document.getElementById("cspTopProfileBtn")) {
       const badge = document.getElementById("cspTopAvatarBadge");
-      if (badge) badge.textContent = readVisibleInitials();
+      const nextInit = readVisibleInitials();
+      if (badge && badge.textContent !== nextInit) {
+        badge.textContent = nextInit;
+      }
       return;
     }
 
@@ -1397,16 +1400,27 @@
   );
 
   function bootSuiteProfile() {
-    mountTriggers();
+    let mountTimer = null;
+    let obs = null;
 
-    // Observe dynamic topbar re-renders so the My Profile button stays mounted seamlessly
-    const obs = new MutationObserver(() => {
-      mountTriggers();
-    });
-    const root = document.body;
-    if (root) {
-      obs.observe(root, { childList: true, subtree: true });
+    function safeMount() {
+      mountTimer = null;
+      if (obs) obs.disconnect();
+      try {
+        mountTriggers();
+      } finally {
+        if (obs && document.body) {
+          obs.observe(document.body, { childList: true, subtree: true });
+        }
+      }
     }
+
+    obs = new MutationObserver(() => {
+      if (mountTimer !== null) return;
+      mountTimer = setTimeout(safeMount, 80);
+    });
+
+    safeMount();
 
     // Warm cachedHomeHubUrl silently in background after auth settles so CC logo & Profile open instantaneously
     setTimeout(() => {
