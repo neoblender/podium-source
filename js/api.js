@@ -9,6 +9,7 @@ window.PS_API = (function () {
   const CADENCE_ADMIN_URL = 'https://cadenceclinical-admin.netlify.app';
 
   let mode = 'detecting';
+  let peerSsoToken = '';
   const _busy = new Map();
   let _seq = 0;
   const _listeners = new Set();
@@ -88,6 +89,30 @@ window.PS_API = (function () {
     }
   }
 
+  function decorateSuiteUrl(rawUrl) {
+    if (!peerSsoToken || !rawUrl) return rawUrl;
+    try {
+      const u = new URL(rawUrl);
+      if (/\.netlify\.app$/i.test(u.hostname) && !u.searchParams.has('sso')) {
+        u.searchParams.set('sso', peerSsoToken);
+        return u.toString();
+      }
+    } catch (e) {}
+    return rawUrl;
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', (e) => {
+      if (!peerSsoToken || !e.target || !e.target.closest) return;
+      const a = e.target.closest('a[href]');
+      if (!a) return;
+      const href = a.getAttribute('href') || '';
+      if (/^https:\/\/(podium-[a-z0-9-]+|sitepulse-ssu)\.netlify\.app/i.test(href)) {
+        a.href = decorateSuiteUrl(href);
+      }
+    }, true);
+  }
+
   async function init() {
     if (window.location.protocol !== 'file:') {
       try {
@@ -95,6 +120,7 @@ window.PS_API = (function () {
         if (resp.ok && (resp.headers.get('content-type') || '').includes('application/json')) {
           const data = await resp.json();
           mode = 'netlify';
+          if (data.peerSsoToken) peerSsoToken = data.peerSsoToken;
           return { mode: 'netlify', ...data };
         }
       } catch (e) {}
@@ -111,6 +137,7 @@ window.PS_API = (function () {
   async function setupAdmin(payload) {
     if (mode === 'netlify') {
       const res = await apiFetch('/api/auth/setup', { method: 'POST', body: JSON.stringify(payload) });
+      if (res.peerSsoToken) peerSsoToken = res.peerSsoToken;
       return res.user;
     }
     const users = readLS(LS_USERS, defaultLocalUsers);
@@ -124,6 +151,7 @@ window.PS_API = (function () {
   async function login(email, password) {
     if (mode === 'netlify') {
       const res = await apiFetch('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+      if (res.peerSsoToken) peerSsoToken = res.peerSsoToken;
       return res.user;
     }
     const users = readLS(LS_USERS, defaultLocalUsers);
@@ -136,12 +164,14 @@ window.PS_API = (function () {
   async function exchangeSso(ssoToken) {
     if (mode === 'netlify') {
       const res = await apiFetch('/api/auth/sso-exchange', { method: 'POST', body: JSON.stringify({ ssoToken }), busyLabel: 'Signing in via Cadence SSO...' });
+      if (res.peerSsoToken) peerSsoToken = res.peerSsoToken;
       return res.user;
     }
     throw new Error('Local mode');
   }
 
   async function logout() {
+    peerSsoToken = '';
     if (mode === 'netlify') return apiFetch('/api/auth/logout', { method: 'POST', body: '{}' });
     localStorage.removeItem(LS_SESSION);
   }
@@ -192,7 +222,13 @@ window.PS_API = (function () {
 
   async function saveStudy(study) {
     if (mode === 'netlify') {
-      return apiFetch(`/api/studies/${encodeURIComponent(study.id)}`, { method: 'PUT', body: JSON.stringify(study), busyLabel: 'Saving USDM Study Graph...' });
+      const res = await apiFetch(`/api/studies/${encodeURIComponent(study.id)}`, { method: 'PUT', body: JSON.stringify(study), busyLabel: 'Saving USDM Study Graph...' });
+      // Refresh peerSsoToken silently so any newly authored study code is immediately authorized for cross-module handoffs
+      fetch('/api/auth/me', { credentials: 'same-origin' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (d && d.peerSsoToken) peerSsoToken = d.peerSsoToken; })
+        .catch(() => {});
+      return res;
     }
     const all = readLS(LS_STUDIES, () => window.PS_SAMPLES ? window.PS_SAMPLES.getSampleSdrStudies() : []);
     const idx = all.findIndex((x) => x.id === study.id);
@@ -303,6 +339,7 @@ window.PS_API = (function () {
     loadStudies,
     seedStudies,
     saveStudy,
+    decorateSuiteUrl,
     runAiSourceMode,
     askSourceCoPilot,
     sendSupportMessage

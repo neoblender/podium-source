@@ -1097,15 +1097,17 @@
       ssuCustomChecklistItems: customGates
     };
     const encoded = toBase64UrlUtf8(packet);
-    window.open(`${ACTIVATE_URL}/?blueprint=${encodeURIComponent(encoded)}`, '_blank', 'noopener');
-    showToast('Launching Podium Activate pre-loaded from Podium Source SDR!');
+    const launchUrl = window.PS_API.decorateSuiteUrl(`${ACTIVATE_URL}/?blueprint=${encodeURIComponent(encoded)}`);
+    window.open(launchUrl, '_blank', 'noopener');
+    showToast('Launching Podium Activate via Single Sign-On pre-loaded from Podium Source SDR!');
   }
 
   function pushToPodiumCompliance(st) {
     const usdmPacket = buildUsdmV3Payload(st);
     const encoded = toBase64UrlUtf8(usdmPacket);
-    window.open(`${COMPLIANCE_URL}/?ingestUsdm=${encodeURIComponent(encoded)}`, '_blank', 'noopener');
-    showToast('Launching Podium Compliance pre-loaded with USDM v3.0 + IB RSI!');
+    const launchUrl = window.PS_API.decorateSuiteUrl(`${COMPLIANCE_URL}/?ingestUsdm=${encodeURIComponent(encoded)}`);
+    window.open(launchUrl, '_blank', 'noopener');
+    showToast('Launching Podium Compliance via Single Sign-On pre-loaded with USDM v3.0 + IB RSI!');
   }
 
   // ==========================================================================

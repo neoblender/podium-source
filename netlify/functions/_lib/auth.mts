@@ -183,3 +183,83 @@ export function verifySuiteSsoToken(rawToken: string): Record<string, unknown> |
     return null;
   }
 }
+
+export function signPeerSsoToken(opts: {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  organization: string;
+  isAdmin: boolean;
+  isReadOnly?: boolean;
+  studyCodes?: string[] | null;
+}): string {
+  const secret = (Netlify.env.get("CADENCE_SSO_SECRET") || "").trim() || "cadence-clinical-suite-sso-key-2026";
+  const payload = {
+    sub: opts.id,
+    email: opts.email,
+    firstName: opts.firstName,
+    lastName: opts.lastName,
+    organization: opts.organization || "Cadence Clinical",
+    suiteRole: opts.isAdmin ? "super_admin" : (opts.isReadOnly ? "viewer" : "member"),
+    modules: { source: true, protocol: true, compliance: true, manuals: true, select: true, activate: true, tmf: true },
+    studyCodes: opts.isAdmin ? null : (opts.studyCodes && opts.studyCodes.length > 0 ? opts.studyCodes : null),
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 43200,
+    nonce: crypto.randomBytes(8).toString("hex"),
+  };
+  const bodyB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto.createHmac("sha256", secret).update(bodyB64).digest("base64url");
+  return `${bodyB64}.${sig}`;
+}
+
+export async function verifyViaCadenceAdminLogin(
+  email: string,
+  password: string,
+  moduleKey: string
+): Promise<{
+  email: string;
+  firstName: string;
+  lastName: string;
+  organization: string;
+  suiteRole: string;
+  studyCodes: string[] | null;
+} | null> {
+  try {
+    const resp = await fetch("https://cadenceclinical-admin.netlify.app/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as Record<string, unknown>;
+    const u = (data.user || {}) as Record<string, unknown>;
+    const suiteRole = String(u.suiteRole || "member");
+    const mods = (u.modules || {}) as Record<string, unknown>;
+    if (suiteRole !== "super_admin" && mods[moduleKey] === false) return null;
+
+    let studyCodes: string[] | null = null;
+    const launchUrls = (data.launchUrls || {}) as Record<string, string>;
+    const launchUrl = launchUrls[moduleKey] || "";
+    if (launchUrl && suiteRole !== "super_admin") {
+      try {
+        const parsedUrl = new URL(launchUrl);
+        const sso = parsedUrl.searchParams.get("sso") || "";
+        const claims = verifySuiteSsoToken(sso);
+        if (claims && Array.isArray(claims.studyCodes)) {
+          studyCodes = (claims.studyCodes as unknown[]).map((c) => String(c || "").trim()).filter(Boolean);
+        }
+      } catch { /* ignore */ }
+    }
+    return {
+      email: String(u.email || email).trim().toLowerCase(),
+      firstName: String(u.firstName || "User"),
+      lastName: String(u.lastName || ""),
+      organization: String(u.companyName || "Cadence Clinical"),
+      suiteRole,
+      studyCodes,
+    };
+  } catch {
+    return null;
+  }
+}

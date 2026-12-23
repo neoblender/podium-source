@@ -10,8 +10,10 @@ import {
   hashPassword,
   jsonResponse,
   parseAllowedIds,
+  signPeerSsoToken,
   verifyPassword,
   verifySuiteSsoToken,
+  verifyViaCadenceAdminLogin,
 } from "./_lib/auth.mts";
 
 function getLoginCors(req: Request): Record<string, string> {
@@ -44,12 +46,56 @@ export default async (req: Request, _context: Context) => {
     await ensureSourceTables();
     const db = getDatabase();
 
+    async function buildPeerTokenForUser(u: {
+      id: string;
+      email: string;
+      firstName: string;
+      lastName: string;
+      role: string;
+      organization: string;
+      allowedStudyIds: string[] | null;
+    }): Promise<string> {
+      if (u.role === "admin" || !Array.isArray(u.allowedStudyIds)) {
+        return signPeerSsoToken({
+          id: u.id,
+          email: u.email,
+          firstName: u.firstName,
+          lastName: u.lastName,
+          organization: u.organization,
+          isAdmin: u.role === "admin",
+          isReadOnly: u.role === "read_only",
+          studyCodes: null,
+        });
+      }
+      // Include any studies authored/updated by this user in Podium Source so cross-module pushes carry access automatically
+      let codes = [...u.allowedStudyIds];
+      try {
+        const authored = await db.sql`SELECT code FROM sdr_studies WHERE LOWER(updated_by) = ${u.email.toLowerCase()}`;
+        for (const r of (authored || []) as Record<string, unknown>[]) {
+          const c = String(r.code || "").trim();
+          if (c && !codes.includes(c)) codes.push(c);
+        }
+      } catch { /* ignore */ }
+      return signPeerSsoToken({
+        id: u.id,
+        email: u.email,
+        firstName: u.firstName,
+        lastName: u.lastName,
+        organization: u.organization,
+        isAdmin: false,
+        isReadOnly: u.role === "read_only",
+        studyCodes: codes,
+      });
+    }
+
     if (path === "/api/auth/me" && req.method === "GET") {
       const cntRows = await db.sql`SELECT COUNT(*)::int AS cnt FROM users`;
       const total = Number((cntRows[0] as Record<string, unknown>)?.cnt || 0);
       const user = total > 0 ? await getCurrentUser(req) : null;
+      const peerSsoToken = user ? await buildPeerTokenForUser(user) : "";
       return jsonResponse({
         user,
+        peerSsoToken,
         needsSetup: total === 0,
         envStatus: {
           aiConfigured: Boolean(Netlify.env.get("ANTHROPIC_API_KEY") || Netlify.env.get("ANTHROPIC_BASE_URL")),
@@ -77,8 +123,9 @@ export default async (req: Request, _context: Context) => {
         VALUES (${id}, ${email}, ${hashPassword(password)}, ${firstName}, ${lastName}, ${"admin"}, ${organization}, ${true}, NULL, NOW())
       `;
       const tok = await createSession(id);
+      const newUser = { id, email, firstName, lastName, role: "admin" as const, organization, active: true, allowedStudyIds: null };
       return jsonResponse(
-        { user: { id, email, firstName, lastName, role: "admin", organization, active: true, allowedStudyIds: null } },
+        { user: newUser, peerSsoToken: await buildPeerTokenForUser(newUser) },
         201,
         { "set-cookie": buildCookie(tok, req) }
       );
@@ -89,20 +136,16 @@ export default async (req: Request, _context: Context) => {
       const email = String(b.email || "").trim().toLowerCase();
       const password = String(b.password || "");
       const rows = await db.sql`SELECT * FROM users WHERE LOWER(email) = ${email} LIMIT 1`;
-      if (!rows || rows.length === 0) {
-        return jsonResponse({ error: "Invalid email or password (or sign in via CadenceClinical.com SSO)." }, 401, cors);
-      }
-      const r = rows[0] as Record<string, unknown>;
-      if (!r.active || !verifyPassword(password, String(r.password_hash || ""))) {
-        return jsonResponse({ error: "Invalid email or password." }, 401, cors);
-      }
-      const id = String(r.id);
-      const role = String(r.role);
-      await db.sql`UPDATE users SET last_login_at = NOW() WHERE id = ${id}`;
-      const tok = await createSession(id);
-      return jsonResponse(
-        {
-          user: {
+      let localMatched = false;
+      if (rows && rows.length > 0) {
+        const r = rows[0] as Record<string, unknown>;
+        if (r.active && verifyPassword(password, String(r.password_hash || ""))) {
+          localMatched = true;
+          const id = String(r.id);
+          const role = String(r.role);
+          await db.sql`UPDATE users SET last_login_at = NOW() WHERE id = ${id}`;
+          const tok = await createSession(id);
+          const uObj = {
             id,
             email: String(r.email),
             firstName: String(r.first_name),
@@ -111,11 +154,56 @@ export default async (req: Request, _context: Context) => {
             organization: String(r.organization || ""),
             active: true,
             allowedStudyIds: parseAllowedIds(role, r.allowed_study_ids),
-          },
-        },
-        200,
-        { ...cors, "set-cookie": buildCookie(tok, req) }
-      );
+          };
+          return jsonResponse(
+            { user: uObj, peerSsoToken: await buildPeerTokenForUser(uObj) },
+            200,
+            { ...cors, "set-cookie": buildCookie(tok, req) }
+          );
+        }
+      }
+      if (!localMatched) {
+        const fed = await verifyViaCadenceAdminLogin(email, password, "source");
+        if (fed) {
+          const desiredRole = fed.suiteRole === "super_admin" ? "admin" : (fed.suiteRole === "viewer" ? "read_only" : "sponsor_lead");
+          const allowedIds = desiredRole === "admin" ? null : (fed.studyCodes && fed.studyCodes.length > 0 ? fed.studyCodes : null);
+          const allowedJson = allowedIds ? JSON.stringify(allowedIds) : null;
+          let userId = "";
+          if (rows && rows.length > 0) {
+            userId = String((rows[0] as Record<string, unknown>).id);
+            await db.sql`
+              UPDATE users
+              SET password_hash = ${hashPassword(password)}, first_name = ${fed.firstName}, last_name = ${fed.lastName},
+                  role = ${desiredRole}, organization = ${fed.organization}, allowed_study_ids = ${allowedJson}::jsonb,
+                  active = TRUE, last_login_at = NOW()
+              WHERE id = ${userId}
+            `;
+          } else {
+            userId = "usr-" + crypto.randomUUID();
+            await db.sql`
+              INSERT INTO users (id, email, password_hash, first_name, last_name, role, organization, active, allowed_study_ids, last_login_at)
+              VALUES (${userId}, ${fed.email}, ${hashPassword(password)}, ${fed.firstName}, ${fed.lastName}, ${desiredRole}, ${fed.organization}, ${true}, ${allowedJson}::jsonb, NOW())
+            `;
+          }
+          const tok = await createSession(userId);
+          const uObj = {
+            id: userId,
+            email: fed.email,
+            firstName: fed.firstName,
+            lastName: fed.lastName,
+            role: desiredRole,
+            organization: fed.organization,
+            active: true,
+            allowedStudyIds: allowedIds,
+          };
+          return jsonResponse(
+            { user: uObj, peerSsoToken: await buildPeerTokenForUser(uObj) },
+            200,
+            { ...cors, "set-cookie": buildCookie(tok, req) }
+          );
+        }
+      }
+      return jsonResponse({ error: "Invalid email or password." }, 401, cors);
     }
 
     if (path === "/api/auth/sso-exchange" && req.method === "POST") {
@@ -167,8 +255,9 @@ export default async (req: Request, _context: Context) => {
       }
 
       const tok = await createSession(userId);
+      const ssoUserObj = { id: userId, email, firstName, lastName, role: finalRole, organization, active: true, allowedStudyIds };
       return jsonResponse(
-        { user: { id: userId, email, firstName, lastName, role: finalRole, organization, active: true, allowedStudyIds } },
+        { user: ssoUserObj, peerSsoToken: await buildPeerTokenForUser(ssoUserObj) },
         200,
         { "set-cookie": buildCookie(tok, req) }
       );
